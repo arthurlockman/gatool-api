@@ -276,6 +276,7 @@ try
     builder.Services.AddScoped<NexusApiService>();
     builder.Services.AddSingleton<UserStorageService>();
     builder.Services.AddSingleton<HighScoreRepository>();
+    builder.Services.AddSingleton<SeasonConfigRepository>();
     builder.Services.AddScoped<TeamDataService>();
     builder.Services.AddScoped<ScheduleService>();
     builder.Services.AddScoped<FTCScheduleService>();

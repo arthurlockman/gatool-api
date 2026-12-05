@@ -20,6 +20,7 @@ public class AdminController(
     IConnectionMultiplexer redis,
     IFusionCache fusionCache,
     AuthRepository authRepository,
+    SeasonConfigRepository seasonConfigRepository,
     ILogger<AdminController> logger) : ControllerBase
 {
     /// <summary>Lists roles that an administrator can manually grant or revoke. Requires admin authorization.</summary>
@@ -184,6 +185,53 @@ public class AdminController(
             logger.LogError(ex, "Failed to clear Redis cache");
             return StatusCode(500, new { message = "Failed to clear Redis cache", error = ex.Message });
         }
+    }
+
+    /// <summary>Gets the current season years for FRC and FTC. Requires admin authorization.</summary>
+    /// <returns>Current season years with the last update metadata.</returns>
+    /// <response code="200">Returns the current seasons.</response>
+    /// <response code="401">An access token is required.</response>
+    /// <response code="403">The caller does not have the admin role.</response>
+    [HttpGet("seasons")]
+    [Authorize(AuthPolicies.Admin)]
+    [ProducesResponseType(typeof(SeasonConfig), (int)HttpStatusCode.OK)]
+    [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
+    [ProducesResponseType((int)HttpStatusCode.Forbidden)]
+    public async Task<IActionResult> GetCurrentSeasons(CancellationToken cancellationToken)
+    {
+        return Ok(await seasonConfigRepository.GetCurrentSeasonsAsync(cancellationToken));
+    }
+
+    /// <summary>Sets the current season year for FRC and/or FTC. Requires admin authorization.</summary>
+    /// <param name="request">JSON body with optional <c>frc</c> and <c>ftc</c> year properties; at least one is required.</param>
+    /// <param name="cancellationToken">Request cancellation token; not a client-supplied parameter.</param>
+    /// <returns>The updated season configuration.</returns>
+    /// <response code="200">Returns the updated seasons.</response>
+    /// <response code="400">The body is empty or a year is outside the plausible range 2020 to 2040.</response>
+    /// <response code="401">An access token is required.</response>
+    /// <response code="403">The caller does not have the admin role.</response>
+    [HttpPut("seasons")]
+    [Authorize(AuthPolicies.Admin)]
+    [ProducesResponseType(typeof(SeasonConfig), (int)HttpStatusCode.OK)]
+    [ProducesResponseType((int)HttpStatusCode.BadRequest)]
+    [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
+    [ProducesResponseType((int)HttpStatusCode.Forbidden)]
+    public async Task<IActionResult> SetCurrentSeasons([FromBody] SetSeasonRequest request,
+        CancellationToken cancellationToken)
+    {
+        const int minYear = 2020;
+        const int maxYear = 2040;
+        if (request.Frc is null && request.Ftc is null)
+            return BadRequest(new { message = "At least one of 'frc' or 'ftc' is required" });
+        if (request.Frc is < minYear or > maxYear)
+            return BadRequest(new { message = $"frc must be between {minYear} and {maxYear}" });
+        if (request.Ftc is < minYear or > maxYear)
+            return BadRequest(new { message = $"ftc must be between {minYear} and {maxYear}" });
+
+        var updatedBy = User.FindFirst("name")?.Value ?? "unknown";
+        var seasons = await seasonConfigRepository.SetSeasonsAsync(
+            request.Frc, request.Ftc, updatedBy, cancellationToken);
+        return Ok(seasons);
     }
 
     private async Task<IActionResult> SetRolePresence(string email, string role, bool enabled,

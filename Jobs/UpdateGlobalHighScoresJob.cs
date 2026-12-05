@@ -8,7 +8,7 @@ namespace GAToolAPI.Jobs;
 public class UpdateGlobalHighScoresJob(
     ILogger<UpdateGlobalHighScoresJob> logger,
     IConfiguration configuration,
-    ISecretProvider secretProvider,
+    SeasonConfigRepository seasonConfigRepository,
     FRCApiService frcApiService,
     ScheduleService scheduleService,
     FTCApiService ftcApiService,
@@ -88,8 +88,7 @@ public class UpdateGlobalHighScoresJob(
         }
         else
         {
-            var currentYear = await secretProvider.GetSecretAsync("FRCCurrentSeason", cancellationToken);
-            year = int.Parse(currentYear);
+            year = await seasonConfigRepository.GetCurrentFrcSeasonAsync(cancellationToken);
         }
 
         // Fetch all events for the season
@@ -246,8 +245,7 @@ public class UpdateGlobalHighScoresJob(
         }
         else
         {
-            var currentFtcYear = await secretProvider.GetSecretAsync("FTCCurrentSeason", cancellationToken);
-            year = int.Parse(currentFtcYear);
+            year = await seasonConfigRepository.GetCurrentFtcSeasonAsync(cancellationToken);
         }
 
         // Fetch all FTC events for the season

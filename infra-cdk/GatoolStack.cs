@@ -85,6 +85,22 @@ public class GatoolStack : Stack
             NonKeyAttributes = ["roles", "createdAt", "lastLoginAt"]
         });
 
+        // ── Config Table (system configuration values) ────────────────────
+        // PK pattern:
+        //   ConfigKey = "seasons" — current season years for FRC / FTC
+        // (previously Secrets Manager secrets FRCCurrentSeason / FTCCurrentSeason)
+        var configTable = new Table(this, "ConfigTable", new TableProps
+        {
+            TableName = "gatool-config",
+            PartitionKey = new Attribute { Name = "ConfigKey", Type = AttributeType.STRING },
+            BillingMode = BillingMode.PAY_PER_REQUEST,
+            RemovalPolicy = RemovalPolicy.RETAIN,
+            PointInTimeRecoverySpecification = new PointInTimeRecoverySpecification
+            {
+                PointInTimeRecoveryEnabled = true
+            }
+        });
+
         // ── ECS Cluster ─────────────────────────────────────────────────
         var cluster = new Cluster(this, "GatoolCluster", new ClusterProps
         {
@@ -234,6 +250,7 @@ public class GatoolStack : Stack
         // Grant DynamoDB access
         highScoresTable.GrantReadWriteData(taskDef.TaskRole);
         authTable.GrantReadWriteData(taskDef.TaskRole);
+        configTable.GrantReadWriteData(taskDef.TaskRole);
 
         // Grant SES access (for sending OTP login codes from auth.gatool.org / gatool.org)
         taskDef.TaskRole.AddToPrincipalPolicy(new PolicyStatement(new PolicyStatementProps
@@ -349,6 +366,7 @@ public class GatoolStack : Stack
             bucket.GrantReadWrite(jobTaskDef.TaskRole);
         highScoresTable.GrantReadWriteData(jobTaskDef.TaskRole);
         authTable.GrantReadWriteData(jobTaskDef.TaskRole);
+        configTable.GrantReadWriteData(jobTaskDef.TaskRole);
         jobTaskDef.TaskRole.AddToPrincipalPolicy(new PolicyStatement(new PolicyStatementProps
         {
             Effect = Effect.ALLOW,
