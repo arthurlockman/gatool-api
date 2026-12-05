@@ -44,7 +44,6 @@ try
     var secretNames = new[]
     {
         "FRCApiKey", "TBAApiKey", "FTCApiKey", "CasterstoolApiKey", "TOAApiKey",
-        "FRCCurrentSeason", "FTCCurrentSeason",
         "MailChimpAPIKey", "MailchimpAPIURL", "MailchimpListID",
         "NewRelicLicenseKey",
         "MailchimpWebhookSecret",

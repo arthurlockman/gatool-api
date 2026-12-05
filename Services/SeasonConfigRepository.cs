@@ -8,20 +8,15 @@ namespace GAToolAPI.Services;
 ///     Reads and writes system configuration values from the <c>gatool-config</c> DynamoDB
 ///     table. Currently owns the current FRC / FTC season values, which were previously
 ///     stored in Secrets Manager as <c>FRCCurrentSeason</c> / <c>FTCCurrentSeason</c>.
-///     Reads fall back to those secrets while the config item has not been seeded yet
-///     (or when running locally without the table); remove the fallback once seeded.
 /// </summary>
 public class SeasonConfigRepository(
     IAmazonDynamoDB dynamoDbClient,
     IConfiguration configuration,
-    ISecretProvider secretProvider,
     ILogger<SeasonConfigRepository> logger)
 {
     private const string ConfigKey = "seasons";
     private const string FrcAttributeName = "FRC";
     private const string FtcAttributeName = "FTC";
-    private const string FrcSecretName = "FRCCurrentSeason";
-    private const string FtcSecretName = "FTCCurrentSeason";
 
     private readonly string _tableName =
         configuration["DynamoDB:ConfigTable"] ?? "gatool-config";
@@ -48,10 +43,11 @@ public class SeasonConfigRepository(
     }
 
     /// <summary>
-    ///     Sets one or both current season years and stamps the update metadata. Reads the
-    ///     existing values first (falling back to secrets) so the untouched program keeps its
-    ///     current value. The read-modify-write is acceptable here because this table is
-    ///     edited rarely, by one administrator at a time.
+    ///     Sets one or both current season years and stamps the update metadata. When both
+    ///     years are supplied the item is written directly (creating it if necessary); when
+    ///     only one is supplied it is merged with the stored value for the other program.
+    ///     The read-modify-write is acceptable here because this table is edited rarely, by
+    ///     one administrator at a time.
     /// </summary>
     public async Task<SeasonConfig> SetSeasonsAsync(int? frc, int? ftc, string updatedBy,
         CancellationToken cancellationToken = default)
@@ -59,9 +55,21 @@ public class SeasonConfigRepository(
         if (!frc.HasValue && !ftc.HasValue)
             throw new ArgumentException("At least one of frc or ftc must be provided");
 
-        var (currentFrc, currentFtc, _, _) = await LoadConfigItemAsync(cancellationToken);
-        var nextFrc = frc ?? currentFrc;
-        var nextFtc = ftc ?? currentFtc;
+        int nextFrc, nextFtc;
+        if (frc.HasValue && ftc.HasValue)
+        {
+            // Both programs supplied: write directly, no existing item required.
+            nextFrc = frc.Value;
+            nextFtc = ftc.Value;
+        }
+        else
+        {
+            // Single-program update: merge with the stored value for the other program.
+            (nextFrc, nextFtc, _, _) = await LoadConfigItemAsync(cancellationToken);
+            nextFrc = frc ?? nextFrc;
+            nextFtc = ftc ?? nextFtc;
+        }
+
         var updatedAt = DateTimeOffset.UtcNow;
 
         await dynamoDbClient.PutItemAsync(new PutItemRequest
@@ -86,7 +94,7 @@ public class SeasonConfigRepository(
     private async Task<(int Frc, int Ftc, string? UpdatedBy, string? UpdatedAt)> LoadConfigItemAsync(
         CancellationToken cancellationToken)
     {
-        Dictionary<string, AttributeValue>? item = null;
+        Dictionary<string, AttributeValue> item;
         try
         {
             var response = await dynamoDbClient.GetItemAsync(new GetItemRequest
@@ -97,38 +105,28 @@ public class SeasonConfigRepository(
             }, cancellationToken);
             item = response.Item;
         }
-        catch (ResourceNotFoundException)
+        catch (ResourceNotFoundException ex)
         {
-            // Table has not been created yet (config stack not deployed, or local dev).
-            logger.LogWarning("Config table {Table} does not exist; falling back to Secrets Manager",
-                _tableName);
+            // A missing table is a deployment problem, not a data problem — fail loudly
+            // instead of silently running the high-scores jobs against a stale season.
+            throw new InvalidOperationException(
+                $"Config table '{_tableName}' does not exist — check the CDK deploy", ex);
         }
 
-        if (item is { Count: > 0 })
+        var frc = ParseYearAttribute(item, FrcAttributeName);
+        var ftc = ParseYearAttribute(item, FtcAttributeName);
+        if (!frc.HasValue || !ftc.HasValue)
         {
-            var frc = ParseYearAttribute(item, FrcAttributeName);
-            var ftc = ParseYearAttribute(item, FtcAttributeName);
-            if (frc.HasValue && ftc.HasValue)
-                return (frc.Value, ftc.Value,
-                    item.GetValueOrDefault("UpdatedBy")?.S,
-                    item.GetValueOrDefault("UpdatedAt")?.S);
-
-            logger.LogWarning(
-                "Config item '{ConfigKey}' in {Table} is missing season attributes; falling back to Secrets Manager",
-                ConfigKey, _tableName);
-        }
-        else
-        {
-            logger.LogWarning("Config item '{ConfigKey}' not found in {Table}; falling back to Secrets Manager",
-                ConfigKey, _tableName);
+            if (item.Count == 0)
+                throw new InvalidOperationException(
+                    $"Config item '{ConfigKey}' not found in table '{_tableName}' — recreate it per SEASON_CONFIG_PLAN.md");
+            throw new InvalidOperationException(
+                $"Config item '{ConfigKey}' in '{_tableName}' is missing valid FRC/FTC season attributes");
         }
 
-        // ── Transition fallback ─────────────────────────────────────────
-        // The legacy secrets hold the current values until the item is seeded.
-        // TODO: remove once the gatool-config item is seeded and the secrets are retired.
-        var frcSecret = await secretProvider.GetSecretAsync(FrcSecretName, cancellationToken);
-        var ftcSecret = await secretProvider.GetSecretAsync(FtcSecretName, cancellationToken);
-        return (int.Parse(frcSecret), int.Parse(ftcSecret), null, null);
+        return (frc.Value, ftc.Value,
+            item.GetValueOrDefault("UpdatedBy")?.S,
+            item.GetValueOrDefault("UpdatedAt")?.S);
     }
 
     private static int? ParseYearAttribute(Dictionary<string, AttributeValue> item, string attributeName)
