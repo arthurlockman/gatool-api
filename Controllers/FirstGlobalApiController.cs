@@ -4,6 +4,7 @@ using GAToolAPI.Helpers;
 using GAToolAPI.Models;
 using GAToolAPI.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using NSwag.Annotations;
 
 namespace GAToolAPI.Controllers;
@@ -29,29 +30,37 @@ public class FirstGlobalApiController(ILogger<FirstGlobalApiController> logger, 
     ///     Builds the year query param for the external API. Always sent as ?year=YYYY so the
     ///     remote API returns data for the requested season explicitly.
     /// </summary>
-    private static Dictionary<string, string?> YearQuery(string year) =>
-        new() { ["year"] = year };
+    private static Dictionary<string, string?> YearQuery(string year)
+    {
+        return new Dictionary<string, string?> { ["year"] = year };
+    }
 
     /// <summary>
     ///     Translates public-facing tournament level names to FIRST Global API keys.
     ///     Accepts either the raw key (t2/t3/t4) or the FRC-style aliases (qual/playoff/final).
     /// </summary>
-    private static string? NormalizeTournamentKey(string tournamentKey) => tournamentKey.ToLowerInvariant() switch
+    private static string? NormalizeTournamentKey(string tournamentKey)
     {
-        "qual" => "t2",
-        "playoff" or "playoffs" => "t3",
-        "final" or "finals" => "t4",
-        "t2" or "t3" or "t4" => tournamentKey.ToLowerInvariant(),
-        _ => null
-    };
+        return tournamentKey.ToLowerInvariant() switch
+        {
+            "qual" => "t2",
+            "playoff" or "playoffs" => "t3",
+            "final" or "finals" => "t4",
+            "t2" or "t3" or "t4" => tournamentKey.ToLowerInvariant(),
+            _ => null
+        };
+    }
 
-    private static string? NormalizeAllianceTournamentKey(string tournamentKey) => tournamentKey.ToLowerInvariant() switch
+    private static string? NormalizeAllianceTournamentKey(string tournamentKey)
     {
-        "playoff" or "playoffs" => "t3",
-        "final" or "finals" => "t4",
-        "t3" or "t4" => tournamentKey.ToLowerInvariant(),
-        _ => null
-    };
+        return tournamentKey.ToLowerInvariant() switch
+        {
+            "playoff" or "playoffs" => "t3",
+            "final" or "finals" => "t4",
+            "t3" or "t4" => tournamentKey.ToLowerInvariant(),
+            _ => null
+        };
+    }
 
     /// <summary>
     ///     Merges optional year query with additional query parameters (e.g. tournamentKey).
@@ -154,11 +163,13 @@ public class FirstGlobalApiController(ILogger<FirstGlobalApiController> logger, 
     ///     All matches for a given tournament level, converted to FRC match format.
     /// </summary>
     /// <param name="year">Season year (e.g. 2025). Required.</param>
-    /// <param name="tournamentKey">Tournament level: t2 (Qualification), t3 (Playoff), or t4 (Finals).</param>
+    /// <param name="tournamentKey">Tournament level, case-insensitive: t2/qual, t3/playoff/playoffs, or t4/final/finals.</param>
     /// <returns>FRC-format matches response for the specified tournament level.</returns>
     /// <response code="200">Returns the match list for the tournament level.</response>
     /// <response code="204">No matches found.</response>
+    /// <response code="404">The tournament level is not recognized.</response>
     [HttpGet("{year:int}/matches/{tournamentKey}")]
+    [ProducesResponseType((int)HttpStatusCode.NotFound)]
     [RedisCache("firstglobal:matches", RedisCacheTime.FiveMinutes)]
     [ProducesResponseType(typeof(FgMatchesResponse), (int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.NoContent)]
@@ -183,10 +194,10 @@ public class FirstGlobalApiController(ILogger<FirstGlobalApiController> logger, 
 
     /// <summary>
     ///     Score breakdowns for all matches across all tournament levels.
-    ///     Extracts game-specific details (biodiversity, barriers, parking, etc.) from each match.
+    ///     Returns the complete season-specific details object alongside the common score fields.
     /// </summary>
     /// <param name="year">Season year (e.g. 2025). Required.</param>
-    /// <returns>FRC-style MatchScores response with per-alliance game detail breakdowns.</returns>
+    /// <returns>MatchScores response with per-alliance fields and the complete upstream details object.</returns>
     /// <response code="200">Returns the match scores.</response>
     /// <response code="204">No scores found for the season.</response>
     [HttpGet("{year:int}/scores")]
@@ -214,11 +225,13 @@ public class FirstGlobalApiController(ILogger<FirstGlobalApiController> logger, 
     ///     Accepts t2/qual, t3/playoff, t4/final.
     /// </summary>
     /// <param name="year">Season year (e.g. 2025). Required.</param>
-    /// <param name="tournamentKey">Tournament level: t2/qual, t3/playoff, or t4/final.</param>
-    /// <returns>FRC-style MatchScores response for the specified level.</returns>
+    /// <param name="tournamentKey">Tournament level, case-insensitive: t2/qual, t3/playoff/playoffs, or t4/final/finals.</param>
+    /// <returns>MatchScores response with the complete upstream details object for the specified level.</returns>
     /// <response code="200">Returns the match scores for the tournament level.</response>
     /// <response code="204">No scores found.</response>
+    /// <response code="404">The tournament level is not recognized.</response>
     [HttpGet("{year:int}/scores/{tournamentKey}")]
+    [ProducesResponseType((int)HttpStatusCode.NotFound)]
     [ProducesResponseType(typeof(FgMatchScoresResponse), (int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.NoContent)]
     public async Task<IActionResult> GetScoresByTournament(string year, string tournamentKey)
@@ -273,11 +286,13 @@ public class FirstGlobalApiController(ILogger<FirstGlobalApiController> logger, 
     ///     Rankings for a given tournament level, converted to FRC rankings format.
     /// </summary>
     /// <param name="year">Season year (e.g. 2025). Required.</param>
-    /// <param name="tournamentKey">Tournament level: t2, t3, or t4.</param>
+    /// <param name="tournamentKey">Tournament level, case-insensitive: t2/qual, t3/playoff/playoffs, or t4/final/finals.</param>
     /// <returns>FRC-format rankings response for the specified tournament level.</returns>
     /// <response code="200">Returns the rankings for the tournament level.</response>
     /// <response code="204">No rankings found.</response>
+    /// <response code="404">The tournament level is not recognized.</response>
     [HttpGet("{year:int}/rankings/{tournamentKey}")]
+    [ProducesResponseType((int)HttpStatusCode.NotFound)]
     [RedisCache("firstglobal:rankings", RedisCacheTime.FiveMinutes)]
     [ProducesResponseType(typeof(RankingsResponse), (int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.NoContent)]
@@ -306,11 +321,13 @@ public class FirstGlobalApiController(ILogger<FirstGlobalApiController> logger, 
     ///     Captain and picks map to FRC Captain/Round1/Round2/Round3 fields.
     /// </summary>
     /// <param name="year">Season year (e.g. 2025). Required.</param>
-    /// <param name="tournamentKey">Tournament level: t3 (Playoff) or t4 (Finals).</param>
+    /// <param name="tournamentKey">Tournament level, case-insensitive: t3/playoff/playoffs or t4/final/finals. Qualification is not supported.</param>
     /// <returns>FRC-format alliances response.</returns>
     /// <response code="200">Returns the alliance list for the tournament level.</response>
     /// <response code="204">No alliances found.</response>
+    /// <response code="404">The tournament level is not recognized or is a qualification level.</response>
     [HttpGet("{year:int}/alliances/{tournamentKey}")]
+    [ProducesResponseType((int)HttpStatusCode.NotFound)]
     [RedisCache("firstglobal:alliances", RedisCacheTime.FiveMinutes)]
     [ProducesResponseType(typeof(AlliancesResponse), (int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.NoContent)]
@@ -392,6 +409,85 @@ public class FirstGlobalApiController(ILogger<FirstGlobalApiController> logger, 
         catch (Exception ex)
         {
             logger.LogError(ex, "Error fetching FIRST Global awards for year {Year}", year);
+            return NoContent();
+        }
+    }
+
+    /// <summary>
+    ///     Gets FIRST Global awards for the requested season and the two preceding seasons, grouped
+    ///     by stable two-character <c>countryCode</c> instead of the season-specific team number.
+    ///     FIRST Global also uses numeric codes for some teams (for example, <c>10</c> for Hope
+    ///     (Refugees) and <c>15</c> for Chinese Taipei).
+    ///     Historical award rows use the country's team number from the requested season.
+    /// </summary>
+    /// <param name="year">The requested competition year/season.</param>
+    /// <param name="request">
+    ///     Optional team filter containing two-character <c>countryCode</c> values. Omit the body,
+    ///     use an empty body, or provide an empty <c>teams</c> array to return every country code
+    ///     represented in the three seasons.
+    /// </param>
+    /// <returns>Dictionary of country code to dictionary of year to awards.</returns>
+    /// <response code="200">Returns three seasons of awards grouped by country.</response>
+    /// <response code="400">One or more country codes are not two alphanumeric characters.</response>
+    /// <response code="204">Upstream data could not be retrieved.</response>
+    [HttpPost("{year:int}/queryAwards")]
+    [RedisCache("firstglobal:batch-country-awards", RedisCacheTime.FiveMinutes)]
+    [ProducesResponseType(typeof(Dictionary<string, Dictionary<string, TeamAwardsResponse>>),
+        (int)HttpStatusCode.OK)]
+    [ProducesResponseType((int)HttpStatusCode.BadRequest)]
+    [ProducesResponseType((int)HttpStatusCode.NoContent)]
+    public async Task<IActionResult> QueryAwards(int year,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)]
+        FgAwardsQueryRequest? request)
+    {
+        var requestedCountryCodes = request?.Teams?
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => code.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? [];
+
+        if (requestedCountryCodes.Any(code => code.Length != 2 || !code.All(char.IsLetterOrDigit)))
+            return BadRequest("Teams values must be two-character alphanumeric countryCode values");
+
+        try
+        {
+            var years = new[] { year, year - 1, year - 2 };
+            var awardsTasks = years.ToDictionary(
+                season => season,
+                season => firstGlobalApi.Get<List<FgAward>>("awards", YearQuery(season.ToString())));
+            var requestedYearTeamsTask = firstGlobalApi.Get<List<FgTeam>>("teams", YearQuery(year.ToString()));
+
+            await Task.WhenAll(awardsTasks.Values.Cast<Task>().Append(requestedYearTeamsTask));
+
+            var awardsByYear = awardsTasks.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Result ?? []);
+            var countryCodes = requestedCountryCodes.Count > 0
+                ? requestedCountryCodes
+                :
+                [
+                    .. awardsByYear.Values
+                        .SelectMany(FirstGlobalConverter.AwardCountryCodes)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Order(StringComparer.Ordinal)
+                ];
+            var requestedYearTeams = requestedYearTeamsTask.Result ?? [];
+            var groupedByYear = awardsByYear.ToDictionary(
+                pair => pair.Key,
+                pair => FirstGlobalConverter.ToFrcAwardsByCountryCode(pair.Value, requestedYearTeams, countryCodes));
+
+            var response = countryCodes.ToDictionary(
+                countryCode => countryCode,
+                countryCode => years.ToDictionary(
+                    season => season.ToString(),
+                    season => groupedByYear[season][countryCode]),
+                StringComparer.OrdinalIgnoreCase);
+
+            return Ok(response);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error fetching FIRST Global awards for year {Year} and prior seasons", year);
             return NoContent();
         }
     }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using GAToolAPI.Helpers;
 using JetBrains.Annotations;
@@ -31,6 +32,17 @@ public record FgTeamsResponse(
     int PageTotal,
     List<FgFrcTeam>? Teams);
 
+/// <summary>
+///     Optional team filter for the FIRST Global multi-season awards endpoint.
+///     Team values are two-character FIRST Global country codes. Most are letters (for example,
+///     AL), but FIRST Global also assigns numeric codes to some teams (for example, 10 and 15).
+/// </summary>
+[UsedImplicitly]
+public class FgAwardsQueryRequest
+{
+    public List<string>? Teams { get; set; }
+}
+
 // ---------------------------------------------------------------------------
 // Raw FIRST Global API models (deserialized from api.first.global/v1)
 // ---------------------------------------------------------------------------
@@ -59,31 +71,12 @@ public record FgParticipant(
     int Surrogate,
     int NoShow);
 
+/// <summary>Complete FIRST Global match details, preserved without season-specific assumptions.</summary>
 [UsedImplicitly]
-public record FgMatchDetails(
-    string? EventKey,
-    string? TournamentKey,
-    int Id,
-    int BarriersInRedMitigator,
-    int BarriersInBlueMitigator,
-    double BiodiversityUnitsRedSideEcosystem,
-    double BiodiversityUnitsCenterEcosystem,
-    double BiodiversityUnitsBlueSideEcosystem,
-    double BiodiversityDistributionFactor,
-    double ApproximateBiodiversityRedSideEcosystem,
-    double ApproximateBiodiversityCenterEcosystem,
-    double ApproximateBiodiversityBlueSideEcosystem,
-    double RedRobotOneParking,
-    double RedRobotTwoParking,
-    double RedRobotThreeParking,
-    double BlueRobotOneParking,
-    double BlueRobotTwoParking,
-    double BlueRobotThreeParking,
-    int Coopertition,
-    double BiodiversityDistributed,
-    double RedProtectionMultiplier,
-    double BlueProtectionMultiplier,
-    int AllBarriersCleared);
+public record FgMatchDetails
+{
+    [JsonExtensionData] public Dictionary<string, JsonElement> Properties { get; init; } = [];
+}
 
 [UsedImplicitly]
 public record FgMatch(
@@ -185,7 +178,7 @@ public record FgAllianceScore(
     double BiodiversityUnits,
     double ApproximateBiodiversity);
 
-/// <summary>Full score breakdown for a single FIRST Global match.</summary>
+/// <summary>Full FIRST Global match score, including unmodeled season-specific detail fields.</summary>
 [UsedImplicitly]
 public record FgMatchScore(
     string MatchLevel,
@@ -197,7 +190,12 @@ public record FgMatchScore(
     double BiodiversityDistributionFactor,
     double BiodiversityUnitsCenterEcosystem,
     double ApproximateBiodiversityCenterEcosystem,
-    List<FgAllianceScore> Alliances);
+    List<FgAllianceScore> Alliances)
+{
+    public Dictionary<string, JsonElement>? Details { get; init; }
+
+    [JsonExtensionData] public Dictionary<string, JsonElement>? AdditionalProperties { get; init; }
+}
 
 /// <summary>FRC-compatible match result extended with FIRST Global field number.</summary>
 [UsedImplicitly]

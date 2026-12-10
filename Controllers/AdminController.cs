@@ -20,17 +20,39 @@ public class AdminController(
     IConnectionMultiplexer redis,
     IFusionCache fusionCache,
     AuthRepository authRepository,
+    SeasonConfigRepository seasonConfigRepository,
     ILogger<AdminController> logger) : ControllerBase
 {
+    /// <summary>Lists roles that an administrator can manually grant or revoke. Requires admin authorization.</summary>
+    /// <returns>Assignable role names and display metadata.</returns>
+    /// <response code="200">Returns the assignable role catalog.</response>
+    /// <response code="401">An access token is required.</response>
+    /// <response code="403">The caller does not have the admin role.</response>
     [HttpGet("roles")]
     [Authorize(AuthPolicies.Admin)]
     [ProducesResponseType(typeof(IReadOnlyList<AssignableRoleMetadata>), (int)HttpStatusCode.OK)]
-    public IActionResult GetAssignableRoles() => Ok(AuthRoleCatalog.ManuallyAssignable);
+    [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
+    [ProducesResponseType((int)HttpStatusCode.Forbidden)]
+    public IActionResult GetAssignableRoles()
+    {
+        return Ok(AuthRoleCatalog.ManuallyAssignable);
+    }
 
+    /// <summary>Searches users by email prefix. Requires admin authorization.</summary>
+    /// <param name="query">Required, nonblank email prefix; trimmed and matched case-insensitively.</param>
+    /// <param name="limit">Maximum results to return, from 1 to 50; defaults to 20.</param>
+    /// <param name="cancellationToken">Request cancellation token; not a client-supplied parameter.</param>
+    /// <returns>User summaries with email, roles, creation time, and last login time.</returns>
+    /// <response code="200">Returns matching users, or an empty list when none match.</response>
+    /// <response code="400">The query is blank or the limit is outside 1 to 50.</response>
+    /// <response code="401">An access token is required.</response>
+    /// <response code="403">The caller does not have the admin role.</response>
     [HttpGet("users")]
     [Authorize(AuthPolicies.Admin)]
     [ProducesResponseType(typeof(IReadOnlyList<UserSummary>), (int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.BadRequest)]
+    [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
+    [ProducesResponseType((int)HttpStatusCode.Forbidden)]
     public async Task<IActionResult> SearchUsers([FromQuery] string? query, [FromQuery] int limit = 20,
         CancellationToken cancellationToken = default)
     {
@@ -41,21 +63,49 @@ public class AdminController(
         return Ok(users.Select(ToSummary));
     }
 
+    /// <summary>Grants a manually assignable role to an existing user. Requires admin authorization.</summary>
+    /// <param name="email">Email of the existing user, URL-encoded when necessary.</param>
+    /// <param name="role">Role name from GET /v3/system/roles.</param>
+    /// <param name="cancellationToken">Request cancellation token; not a client-supplied parameter.</param>
+    /// <returns>The updated user summary.</returns>
+    /// <response code="200">Returns the user with the role present.</response>
+    /// <response code="400">The role is not manually assignable.</response>
+    /// <response code="404">The user does not exist.</response>
+    /// <response code="401">An access token is required.</response>
+    /// <response code="403">The caller does not have the admin role.</response>
     [HttpPut("users/{email}/roles/{role}")]
     [Authorize(AuthPolicies.Admin)]
     [ProducesResponseType(typeof(UserSummary), (int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.BadRequest)]
     [ProducesResponseType((int)HttpStatusCode.NotFound)]
-    public Task<IActionResult> GrantRole(string email, string role, CancellationToken cancellationToken) =>
-        SetRolePresence(email, role, true, cancellationToken);
+    [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
+    [ProducesResponseType((int)HttpStatusCode.Forbidden)]
+    public Task<IActionResult> GrantRole(string email, string role, CancellationToken cancellationToken)
+    {
+        return SetRolePresence(email, role, true, cancellationToken);
+    }
 
+    /// <summary>Revokes a manually assignable role from an existing user. Requires admin authorization.</summary>
+    /// <param name="email">Email of the existing user, URL-encoded when necessary.</param>
+    /// <param name="role">Role name from GET /v3/system/roles.</param>
+    /// <param name="cancellationToken">Request cancellation token; not a client-supplied parameter.</param>
+    /// <returns>The updated user summary.</returns>
+    /// <response code="200">Returns the user with the role absent.</response>
+    /// <response code="400">The role is not manually assignable.</response>
+    /// <response code="404">The user does not exist.</response>
+    /// <response code="401">An access token is required.</response>
+    /// <response code="403">The caller does not have the admin role.</response>
     [HttpDelete("users/{email}/roles/{role}")]
     [Authorize(AuthPolicies.Admin)]
     [ProducesResponseType(typeof(UserSummary), (int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.BadRequest)]
     [ProducesResponseType((int)HttpStatusCode.NotFound)]
-    public Task<IActionResult> RevokeRole(string email, string role, CancellationToken cancellationToken) =>
-        SetRolePresence(email, role, false, cancellationToken);
+    [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
+    [ProducesResponseType((int)HttpStatusCode.Forbidden)]
+    public Task<IActionResult> RevokeRole(string email, string role, CancellationToken cancellationToken)
+    {
+        return SetRolePresence(email, role, false, cancellationToken);
+    }
 
     /// <summary>
     ///     Stores or updates global system announcements. Requires admin authorization.
@@ -95,6 +145,8 @@ public class AdminController(
     /// <response code="204">No sync data found.</response>
     [HttpGet("syncusers")]
     [Authorize(AuthPolicies.Admin)]
+    [ProducesResponseType(typeof(JsonObject), (int)HttpStatusCode.OK)]
+    [ProducesResponseType((int)HttpStatusCode.NoContent)]
     public async Task<IActionResult> GetUserSyncStatus()
     {
         var syncResults = await userStorage.GetUserSyncResults();
@@ -135,6 +187,53 @@ public class AdminController(
         }
     }
 
+    /// <summary>Gets the current season years for FRC and FTC. Requires admin authorization.</summary>
+    /// <returns>Current season years with the last update metadata.</returns>
+    /// <response code="200">Returns the current seasons.</response>
+    /// <response code="401">An access token is required.</response>
+    /// <response code="403">The caller does not have the admin role.</response>
+    [HttpGet("seasons")]
+    [Authorize(AuthPolicies.Admin)]
+    [ProducesResponseType(typeof(SeasonConfig), (int)HttpStatusCode.OK)]
+    [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
+    [ProducesResponseType((int)HttpStatusCode.Forbidden)]
+    public async Task<IActionResult> GetCurrentSeasons(CancellationToken cancellationToken)
+    {
+        return Ok(await seasonConfigRepository.GetCurrentSeasonsAsync(cancellationToken));
+    }
+
+    /// <summary>Sets the current season year for FRC and/or FTC. Requires admin authorization.</summary>
+    /// <param name="request">JSON body with optional <c>frc</c> and <c>ftc</c> year properties; at least one is required.</param>
+    /// <param name="cancellationToken">Request cancellation token; not a client-supplied parameter.</param>
+    /// <returns>The updated season configuration.</returns>
+    /// <response code="200">Returns the updated seasons.</response>
+    /// <response code="400">The body is empty or a year is outside the plausible range 2020 to 2040.</response>
+    /// <response code="401">An access token is required.</response>
+    /// <response code="403">The caller does not have the admin role.</response>
+    [HttpPut("seasons")]
+    [Authorize(AuthPolicies.Admin)]
+    [ProducesResponseType(typeof(SeasonConfig), (int)HttpStatusCode.OK)]
+    [ProducesResponseType((int)HttpStatusCode.BadRequest)]
+    [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
+    [ProducesResponseType((int)HttpStatusCode.Forbidden)]
+    public async Task<IActionResult> SetCurrentSeasons([FromBody] SetSeasonRequest request,
+        CancellationToken cancellationToken)
+    {
+        const int minYear = 2020;
+        const int maxYear = 2040;
+        if (request.Frc is null && request.Ftc is null)
+            return BadRequest(new { message = "At least one of 'frc' or 'ftc' is required" });
+        if (request.Frc is < minYear or > maxYear)
+            return BadRequest(new { message = $"frc must be between {minYear} and {maxYear}" });
+        if (request.Ftc is < minYear or > maxYear)
+            return BadRequest(new { message = $"ftc must be between {minYear} and {maxYear}" });
+
+        var updatedBy = User.FindFirst("name")?.Value ?? "unknown";
+        var seasons = await seasonConfigRepository.SetSeasonsAsync(
+            request.Frc, request.Ftc, updatedBy, cancellationToken);
+        return Ok(seasons);
+    }
+
     private async Task<IActionResult> SetRolePresence(string email, string role, bool enabled,
         CancellationToken cancellationToken)
     {
@@ -146,6 +245,8 @@ public class AdminController(
         return user == null ? NotFound() : Ok(ToSummary(user));
     }
 
-    private static UserSummary ToSummary(UserRecord user) =>
-        new(user.Email, user.Roles, user.CreatedAt, user.LastLoginAt);
+    private static UserSummary ToSummary(UserRecord user)
+    {
+        return new UserSummary(user.Email, user.Roles, user.CreatedAt, user.LastLoginAt);
+    }
 }

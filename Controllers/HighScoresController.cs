@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json.Nodes;
 using GAToolAPI.Attributes;
 using GAToolAPI.Extensions;
 using GAToolAPI.Models;
@@ -11,7 +10,10 @@ namespace GAToolAPI.Controllers;
 
 [Route("v3/{year:int}/highscores")]
 [OpenApiTag("High Scores")]
-public class HighScoresController(FRCApiService frcApi, ScheduleService schedule, HighScoreRepository highScoreRepository)
+public class HighScoresController(
+    FRCApiService frcApi,
+    ScheduleService schedule,
+    HighScoreRepository highScoreRepository)
     : ControllerBase
 {
     /// <summary>
@@ -21,7 +23,7 @@ public class HighScoresController(FRCApiService frcApi, ScheduleService schedule
     /// <returns>List of high score entries (excludes FTC high scores).</returns>
     /// <response code="200">Returns the high scores list.</response>
     [HttpGet]
-    [ProducesResponseType(typeof(JsonObject), (int)HttpStatusCode.OK)]
+    [ProducesResponseType(typeof(List<HighScore>), (int)HttpStatusCode.OK)]
     public async Task<IActionResult> GetHighScores(int year)
     {
         var frcScores = await highScoreRepository.GetHighScores(year, ScoreProgram.FRC, ScoreScope.Global);
@@ -39,7 +41,8 @@ public class HighScoresController(FRCApiService frcApi, ScheduleService schedule
     [ProducesResponseType(typeof(List<HighScore>), (int)HttpStatusCode.OK)]
     public async Task<IActionResult> GetHighScoresForDistrict(int year, string districtCode)
     {
-        var districtScores = await highScoreRepository.GetHighScores(year, ScoreProgram.FRC, ScoreScope.District, districtCode);
+        var districtScores =
+            await highScoreRepository.GetHighScores(year, ScoreProgram.FRC, ScoreScope.District, districtCode);
         return Ok(districtScores);
     }
 
@@ -54,6 +57,7 @@ public class HighScoresController(FRCApiService frcApi, ScheduleService schedule
     [HttpGet("{eventCode}")]
     [RedisCache("frc:highscores", 5)]
     [ProducesResponseType(typeof(List<HighScore>), (int)HttpStatusCode.OK)]
+    [ProducesResponseType((int)HttpStatusCode.NotFound)]
     public async Task<IActionResult> GetHighScoresForEvent(int year, string eventCode)
     {
         if (eventCode.Equals("offline", StringComparison.CurrentCultureIgnoreCase))

@@ -2,7 +2,6 @@ using Amazon.DynamoDBv2;
 using Amazon.S3;
 using Amazon.SecretsManager;
 using Amazon.SimpleEmailV2;
-using Fido2NetLib;
 using GAToolAPI.Attributes;
 using GAToolAPI.AuthExtensions;
 using GAToolAPI.Helpers;
@@ -15,8 +14,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using NewRelic.LogEnrichers.Serilog;
-using NSwag;
-using NSwag.Generation.Processors.Security;
 using Serilog;
 using Serilog.Events;
 using StackExchange.Redis;
@@ -47,7 +44,6 @@ try
     var secretNames = new[]
     {
         "FRCApiKey", "TBAApiKey", "FTCApiKey", "CasterstoolApiKey", "TOAApiKey",
-        "FRCCurrentSeason", "FTCCurrentSeason",
         "MailChimpAPIKey", "MailchimpAPIURL", "MailchimpListID",
         "NewRelicLicenseKey",
         "MailchimpWebhookSecret",
@@ -91,7 +87,7 @@ try
                         var tokenSvc = ctx.HttpContext.RequestServices
                             .GetRequiredService<TokenService>();
                         var key = await tokenSvc.GetValidationKeyAsync(ctx.HttpContext.RequestAborted);
-                        ctx.Options.TokenValidationParameters = tokenSvc.BuildValidationParameters(key);
+                        ctx.Options.TokenValidationParameters = TokenService.BuildValidationParameters(key);
                     }
                 }
             };
@@ -115,7 +111,7 @@ try
             {
                 var roles = context.User.FindAll(AuthRoles.ClaimType).Select(claim => claim.Value).ToHashSet();
                 return roles.Contains(AuthRoles.Admin) ||
-                       roles.Contains(AuthRoles.User) && roles.Contains(AuthRoles.FirstGlobalWrite);
+                       (roles.Contains(AuthRoles.User) && roles.Contains(AuthRoles.FirstGlobalWrite));
             });
         });
     builder.Services.AddSingleton<IAuthorizationHandler, HasRoleHandler>();
@@ -153,9 +149,9 @@ try
             o.ServerDomain = builder.Configuration["WebAuthn:ServerDomain"] ?? "gatool.org";
             o.ServerName = "gatool";
             o.Origins = (builder.Configuration["WebAuthn:Origins"]
-                            ?? "https://gatool.org,https://beta.gatool.org,http://localhost:3000")
-                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                        .ToHashSet();
+                         ?? "https://gatool.org,https://beta.gatool.org,http://localhost:3000")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet();
             o.TimestampDriftTolerance = 300_000;
         })
         .AddCachedMetadataService(b => b.AddFidoMetadataRepository());
@@ -181,29 +177,12 @@ try
             .AllowCredentials());
     });
 
-    builder.Services.AddControllers(options =>
-    {
-        options.Filters.Add<BulkRequestEnrichmentFilter>();
-    });
+    builder.Services.AddControllers(options => { options.Filters.Add<BulkRequestEnrichmentFilter>(); });
 
     // Add HttpContextAccessor for RedisCache.IgnoreCurrentRequest() functionality
     builder.Services.AddHttpContextAccessor();
 
-    builder.Services.AddOpenApiDocument(config =>
-    {
-        config.Title = "GATool API";
-        config.Version = "v3";
-
-        config.AddSecurity("JWT", [], new OpenApiSecurityScheme
-        {
-            Type = OpenApiSecuritySchemeType.ApiKey,
-            Name = "Authorization",
-            In = OpenApiSecurityApiKeyLocation.Header,
-            Description = "Type into the textbox: Bearer {your JWT token}."
-        });
-
-        config.OperationProcessors.Add(new AspNetCoreOperationSecurityScopeProcessor("JWT"));
-    });
+    builder.Services.AddGatoolOpenApi();
 
     var redisConfig = new ConfigurationOptions
     {
@@ -268,7 +247,8 @@ try
         .WithSerializer(new FusionCacheSystemTextJsonSerializer(new System.Text.Json.JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
-            PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+            PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+            IncludeFields = true
         }))
         .WithRegisteredDistributedCache()
         .WithBackplane(sp => new RedisBackplane(new RedisBackplaneOptions
@@ -295,6 +275,7 @@ try
     builder.Services.AddScoped<NexusApiService>();
     builder.Services.AddSingleton<UserStorageService>();
     builder.Services.AddSingleton<HighScoreRepository>();
+    builder.Services.AddSingleton<SeasonConfigRepository>();
     builder.Services.AddScoped<TeamDataService>();
     builder.Services.AddScoped<ScheduleService>();
     builder.Services.AddScoped<FTCScheduleService>();
@@ -338,12 +319,10 @@ try
         // - OPTIONS preflight: every cross-origin request fires one
         options.GetLevel = (httpContext, _, ex) =>
         {
-            if (ex != null) return LogEventLevel.Error;
-            if (httpContext.Response.StatusCode >= 500) return LogEventLevel.Error;
+            if (ex != null || httpContext.Response.StatusCode >= 500) return LogEventLevel.Error;
             if (HttpMethods.IsOptions(httpContext.Request.Method)) return LogEventLevel.Verbose;
             var path = httpContext.Request.Path.Value;
-            if (path is "/livecheck" or "/version") return LogEventLevel.Verbose;
-            return LogEventLevel.Information;
+            return path is "/livecheck" or "/version" ? LogEventLevel.Verbose : LogEventLevel.Information;
         };
     });
     app.UseMiddleware<NewRelicRequestFilter>();
