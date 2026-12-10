@@ -256,7 +256,7 @@ public class FtcApiController(
     /// <summary>
     ///     Gets hybrid schedule for an FTC event and tournament level.
     /// </summary>
-    /// <remarks>Field assignments are supplemented from the event schedule when absent from the hybrid data.</remarks>
+    /// <remarks>Field assignments are matched by series and match number when absent from the hybrid data.</remarks>
     /// <param name="year">The competition year/season.</param>
     /// <param name="eventCode">The event code.</param>
     /// <param name="tournamentLevel">Tournament level.</param>
@@ -285,17 +285,15 @@ public class FtcApiController(
                 ?? throw new InvalidOperationException("The FTC event schedule contains an invalid match."))
             .Where(match => GetProperty(match, "field") != null)
             .ToDictionary(
-                match => GetProperty(match, "matchNumber")?.GetValue<int>()
-                    ?? throw new InvalidOperationException("An FTC schedule match is missing its match number."),
+                match => GetMatchKey(match, "schedule"),
                 match => GetProperty(match, "field")!);
 
         foreach (var node in hybridMatches)
         {
             var match = node as JsonObject
                 ?? throw new InvalidOperationException("The FTC hybrid schedule contains an invalid match.");
-            var matchNumber = GetProperty(match, "matchNumber")?.GetValue<int>()
-                ?? throw new InvalidOperationException("An FTC hybrid match is missing its match number.");
-            if (GetProperty(match, "field") == null && fields.TryGetValue(matchNumber, out var field))
+            var key = GetMatchKey(match, "hybrid");
+            if (GetProperty(match, "field") == null && fields.TryGetValue(key, out var field))
             {
                 var fieldName = match.Select(property => property.Key)
                     .FirstOrDefault(name => string.Equals(name, "field", StringComparison.OrdinalIgnoreCase));
@@ -308,6 +306,11 @@ public class FtcApiController(
 
     private static JsonNode? GetProperty(JsonObject obj, string name) =>
         obj.FirstOrDefault(property => string.Equals(property.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
+
+    private static (int? Series, int MatchNumber) GetMatchKey(JsonObject match, string source) =>
+        (GetProperty(match, "series")?.GetValue<int>(),
+            GetProperty(match, "matchNumber")?.GetValue<int>()
+                ?? throw new InvalidOperationException($"An FTC {source} match is missing its match number."));
 
     /// <summary>
     ///     Gets rankings for an FTC event.
