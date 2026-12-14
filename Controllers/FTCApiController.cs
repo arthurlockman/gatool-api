@@ -417,6 +417,29 @@ public class FtcApiController(
     }
 
     /// <summary>
+    ///     Gets season quick statistics for all teams with stats at an FTC Scout event.
+    /// </summary>
+    /// <remarks>
+    ///     Results are ordered by team number and contain season-best OPRs and rankings.
+    /// </remarks>
+    /// <param name="year">The competition year/season.</param>
+    /// <param name="eventCode">The FTC Scout event code.</param>
+    /// <returns>Quick statistics for teams at the event.</returns>
+    /// <response code="200">Returns the teams' quick statistics.</response>
+    /// <response code="204">No data found for the specified event and year.</response>
+    [HttpGet("ftcscout/events/{eventCode}/quick-stats")]
+    [RedisCache("ftcscout:event-quick-stats", RedisCacheTime.FiveMinutes)]
+    [OpenApiTag("FTC Scout Event Data")]
+    [ProducesResponseType(typeof(List<FtcScoutQuickStats>), (int)HttpStatusCode.OK)]
+    [ProducesResponseType((int)HttpStatusCode.NoContent)]
+    public async Task<IActionResult> GetFtcScoutEventQuickStats(string year, string eventCode)
+    {
+        var result = await ftcScoutApi.Get<List<FtcScoutQuickStats>>($"events/{year}/{eventCode}/quick-stats");
+        if (result == null) return NoContent();
+        return Ok(result);
+    }
+
+    /// <summary>
     ///     Gets events data for a specific FTC team from FTC Scout
     /// </summary>
     /// <param name="year">The competition year/season</param>
