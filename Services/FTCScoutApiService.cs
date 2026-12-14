@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GAToolAPI.Exceptions;
@@ -45,6 +46,7 @@ public class FTCScoutApiService : IApiService
         var requestUrl = query != null ? QueryHelpers.AddQueryString(path, query) : path;
         var response = await _httpClient.GetAsync(requestUrl);
 
+        if (response.StatusCode == HttpStatusCode.NotFound) return default;
         if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<JsonObject>(_jsonOptions);
         var errorContent = await response.Content.ReadAsStringAsync();
         throw new ExternalApiException("FTC Scout", response.StatusCode, errorContent);
@@ -55,6 +57,7 @@ public class FTCScoutApiService : IApiService
         var requestUrl = query != null ? QueryHelpers.AddQueryString(path, query) : path;
         var response = await _httpClient.GetAsync(requestUrl);
 
+        if (response.StatusCode == HttpStatusCode.NotFound) return default;
         if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<T>(_jsonOptions);
         var errorContent = await response.Content.ReadAsStringAsync();
         throw new ExternalApiException("FTC Scout", response.StatusCode, errorContent);

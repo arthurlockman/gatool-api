@@ -9,6 +9,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "infra-cdk", "infra-cdk", "{
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "InfraCdk", "infra-cdk\InfraCdk.csproj", "{C71D1346-FD08-4C1C-83D4-3A668F2BDCB0}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GatoolApi.Tests", "tests\GatoolApi.Tests\GatoolApi.Tests.csproj", "{6896DAD8-1693-4921-B22D-3CB63A641669}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -43,12 +47,25 @@ Global
 		{C71D1346-FD08-4C1C-83D4-3A668F2BDCB0}.Release|x64.Build.0 = Release|Any CPU
 		{C71D1346-FD08-4C1C-83D4-3A668F2BDCB0}.Release|x86.ActiveCfg = Release|Any CPU
 		{C71D1346-FD08-4C1C-83D4-3A668F2BDCB0}.Release|x86.Build.0 = Release|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Debug|x64.Build.0 = Debug|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Debug|x86.Build.0 = Debug|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Release|x64.ActiveCfg = Release|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Release|x64.Build.0 = Release|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Release|x86.ActiveCfg = Release|Any CPU
+		{6896DAD8-1693-4921-B22D-3CB63A641669}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{C71D1346-FD08-4C1C-83D4-3A668F2BDCB0} = {CD90EA74-654A-AE70-B098-D337FC83B28E}
+		{6896DAD8-1693-4921-B22D-3CB63A641669} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {6471E704-90C7-4482-B23A-A9E917AD6607}

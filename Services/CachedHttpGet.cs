@@ -74,7 +74,15 @@ internal static class CachedHttpGet
 
     private static FusionCacheEntryOptions BuildOptions(TimeSpan duration)
     {
-        return new FusionCacheEntryOptions { Duration = duration };
+        // A new FusionCacheEntryOptions replaces the defaults from Program.cs, so the
+        // fail-safe has to be set here for upstream calls to fall back to the last good answer.
+        return new FusionCacheEntryOptions
+        {
+            Duration = duration,
+            IsFailSafeEnabled = true,
+            FailSafeMaxDuration = TimeSpan.FromHours(24),
+            FailSafeThrottleDuration = TimeSpan.FromSeconds(30)
+        };
     }
 
     private static string BuildKey(string serviceKey, string path, IDictionary<string, string?>? query)
