@@ -1,0 +1,4 @@
+@baseUrl = http://localhost:8080
+
+### Get season quick statistics for teams at an FTC Scout event
+GET {{baseUrl}}/ftc/v2/2025/ftcscout/events/USORPOS/quick-stats
